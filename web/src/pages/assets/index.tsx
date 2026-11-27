@@ -45,7 +45,7 @@ export default function AssetsPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-320 px-4 pb-24 md:px-10">
+    <div className="mx-auto flex w-full max-w-320 flex-1 flex-col px-4 md:px-10">
       <div className="flex flex-wrap items-center gap-5 pt-3 md:pt-5">
         <h1 className="text-[28px] font-semibold tracking-[-0.025em] md:text-[34px]">资产</h1>
         <Segmented<AssetsTab>
@@ -66,6 +66,7 @@ export default function AssetsPage() {
       <MotionConfig reducedMotion="user">
         <motion.div
           key={route.tab}
+          className={route.tab === "library" ? "flex flex-1 flex-col" : "pb-24"}
           initial={{ opacity: 0, x: prev.from }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}

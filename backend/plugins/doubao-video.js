@@ -23,7 +23,7 @@
  *
  * 用户输入（宿主按模型能力校验后传入）：
  *   prompt、op、images / videos / audios（参考素材，文件引用换成签名 URL）、
- *   aspect_ratio -> ratio（如 16:9、adaptive）、resolution、duration、seed、generate_audio；
+ *   aspect_ratio -> ratio（如 16:9、adaptive）、resolution（发给方舟时转为小写）、duration、seed、generate_audio；
  *   水印固定为 false（方舟默认加水印），camera_fixed / return_last_frame / service_tier 不支持
  *   素材：op=omni 时全部图片作 reference_image；否则 1 张图是首帧（不写 role），2 张是首帧 + 尾帧，多于 2 张按参考图；
  *   videos -> reference_video，audios -> reference_audio
@@ -37,7 +37,7 @@ module.exports = {
     apiVersion: 1,
     key: "doubao-video",
     name: "豆包（火山方舟） · 视频",
-    version: "1.2.2",
+    version: "1.2.3",
     vendor: "volcengine",
     description: "火山引擎豆包 Seedance 视频生成（异步）",
     auth: { type: "bearer" },
@@ -148,7 +148,8 @@ function buildVideoRequest(ctx) {
   var body = { model: ctx.model.upstreamModel, content: videoContent(input, referenceFormat) };
 
   setIf(body, "ratio", input.aspect_ratio);
-  setIf(body, "resolution", input.resolution);
+  var resolution = input.resolution;
+  setIf(body, "resolution", typeof resolution === "string" ? resolution.toLowerCase() : resolution);
   if (typeof input.duration === "number") {
     body.duration = input.duration; // -1 表示让模型自己定时长
   }

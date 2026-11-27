@@ -163,7 +163,7 @@ function VoicePlayer({
 }
 
 /**
- * 角色卡详情（设计 §6.1）：左边大图 + 补充图（可移除）+「上传源素材」，右边角色名称、
+ * 角色卡详情（设计 §6.1）：左边的主图可更换，补充图可增删，右边是角色名称、
  * 形象名称、出现集数（短剧画布，只读，改集数用节点上方的功能条）、声音（上传 / 绑定已有 / AI 生成）。
  * 所有修改直接写回节点，没有「保存」按钮：连着打字合并成一步撤销，和画布里改节点是同一套。
  */
@@ -198,11 +198,17 @@ export function CharacterDetailDialog({
     purpose: "main" | "extra" | "voice",
     origin: "upload" | "library" = "library",
   ) => {
+    if (purpose === "main") {
+      updateNodeData(id, (node) => applyPickedAssets(node.data, assets, purpose, origin).patch);
+      return;
+    }
     const { patch, warnings } = applyPickedAssets(data, assets, purpose, origin);
     if (Object.keys(patch).length > 0) updateNodeData(id, patch);
     if (warnings.length > 0) toast.warning([...new Set(warnings)].join("；"));
   };
   const media = useCharacterMedia((asset, purpose) => apply([asset], purpose, "upload"));
+  const mainUploading = media.uploading.main;
+  const uploadMainLabel = data.src ? "更换主图" : "上传";
 
   // 早年绑的音色没记名字（详情页此前只显示「素材库」）：打开时补查一次素材名，写回节点。
   // 查不到（素材被清理、没网）就算了，保持原样，不影响试听与生成。
@@ -285,59 +291,62 @@ export function CharacterDetailDialog({
       >
         <DialogHeader className="sr-only">
           <DialogTitle>角色卡详情</DialogTitle>
-          <DialogDescription>修改角色名称、形象名称、补充图和音色</DialogDescription>
+          <DialogDescription>修改主图、角色名称、形象名称、补充图和音色</DialogDescription>
         </DialogHeader>
         <div className="grid min-h-0 flex-1 overflow-y-auto sm:grid-cols-[19rem_minmax(0,1fr)] sm:overflow-hidden">
           {/* 左：形象舞台。主图完整显示（三视图不裁切），下面固定四格补充图 */}
           <div className="flex flex-col gap-4 p-5 sm:overflow-y-auto">
-            <div className="bg-chrome-hover ring-chrome-border relative aspect-3/4 w-full overflow-hidden rounded-2xl ring-1">
-              {data.src ? (
-                <button
-                  type="button"
-                  aria-label="放大预览形象图"
-                  title="放大预览"
-                  onClick={(event) => openZoom(MAIN_ZOOM_ID, event)}
-                  className="focus-visible:ring-ring/60 size-full cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                >
-                  <img
-                    src={data.src}
-                    alt={character.name}
-                    draggable={false}
-                    className="size-full object-contain"
-                  />
-                </button>
-              ) : (
-                <div className="text-muted-foreground flex size-full flex-col items-center justify-center gap-2.5 px-6 text-sm">
-                  {media.uploading === "main" ? (
-                    <Loader2 className="size-6 animate-spin" />
-                  ) : (
+            <div className="relative flex flex-col gap-2.5">
+              <div className="bg-chrome-hover ring-chrome-border aspect-3/4 w-full overflow-hidden rounded-2xl ring-1">
+                {data.src ? (
+                  <button
+                    type="button"
+                    aria-label="放大预览形象图"
+                    title="放大预览"
+                    onClick={(event) => openZoom(MAIN_ZOOM_ID, event)}
+                    className="focus-visible:ring-ring/60 size-full cursor-zoom-in outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                  >
+                    <img
+                      src={data.src}
+                      alt={character.name}
+                      draggable={false}
+                      className="size-full object-contain"
+                    />
+                  </button>
+                ) : (
+                  <div className="text-muted-foreground flex size-full flex-col items-center justify-center gap-2.5 px-6 text-sm">
                     <UserRound className="size-7 stroke-[1.5]" />
-                  )}
-                  {media.uploading === "main" ? "上传中…" : "还没有形象"}
-                </div>
-              )}
-              {!data.src && media.uploading !== "main" && (
-                <SegmentedPill
-                  className="absolute inset-x-3 bottom-3"
-                  segments={[
-                    {
-                      icon: <Upload />,
-                      label: "上传",
-                      onClick: () => media.pickFile("image", "main"),
-                    },
-                    {
-                      icon: <FolderOpen />,
-                      label: "素材库",
-                      onClick: () => media.openLibrary("image", "main"),
-                    },
-                    {
-                      icon: <UsersRound />,
-                      label: "真人库",
-                      onClick: () => setPickingHuman(true),
-                    },
-                  ]}
-                />
-              )}
+                    还没有形象
+                  </div>
+                )}
+              </div>
+              <SegmentedPill
+                className={data.src ? undefined : "absolute inset-x-3 bottom-3"}
+                segments={[
+                  {
+                    icon: mainUploading ? <Loader2 className="animate-spin" /> : <Upload />,
+                    label: mainUploading ? "上传中…" : uploadMainLabel,
+                    disabled: mainUploading,
+                    onClick: () => media.pickFile("image", "main"),
+                  },
+                  {
+                    icon: <FolderOpen />,
+                    label: "素材库",
+                    disabled: mainUploading,
+                    onClick: () => media.openLibrary("image", "main"),
+                  },
+                  ...(data.src
+                    ? []
+                    : [
+                        {
+                          icon: <UsersRound />,
+                          label: "真人库",
+                          disabled: mainUploading,
+                          onClick: () => setPickingHuman(true),
+                        },
+                      ]),
+                ]}
+              />
             </div>
 
             <div className="flex flex-col gap-2">
@@ -350,6 +359,7 @@ export function CharacterDetailDialog({
                   className="ml-auto"
                   aria-label="从真人库引入"
                   title="从真人库引入（替换主图和补充图）"
+                  disabled={mainUploading}
                   onClick={() => setPickingHuman(true)}
                 >
                   <UsersRound />
@@ -409,12 +419,12 @@ export function CharacterDetailDialog({
                       key={`slot-${index}`}
                       type="button"
                       aria-label="上传补充图"
-                      disabled={!next || !data.src || media.uploading === "extra"}
+                      disabled={!next || !data.src || media.uploading.extra}
                       title={next && !data.src ? "先放一张主图" : undefined}
                       onClick={() => media.pickFile("image", "extra")}
                       className="border-chrome-border text-muted-foreground hover:bg-chrome-hover hover:text-foreground focus-visible:ring-ring/60 grid aspect-3/4 place-items-center rounded-xl border border-dashed transition-colors duration-150 outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-40"
                     >
-                      {next && media.uploading === "extra" ? (
+                      {next && media.uploading.extra ? (
                         <Loader2 className="size-4 animate-spin" />
                       ) : (
                         next && <Plus className="size-4" />
@@ -482,14 +492,13 @@ export function CharacterDetailDialog({
                   className="ml-auto"
                   segments={[
                     {
-                      icon:
-                        media.uploading === "voice" ? (
-                          <Loader2 className="animate-spin" />
-                        ) : (
-                          <Upload />
-                        ),
-                      label: media.uploading === "voice" ? "上传中" : "上传",
-                      disabled: media.uploading === "voice",
+                      icon: media.uploading.voice ? (
+                        <Loader2 className="animate-spin" />
+                      ) : (
+                        <Upload />
+                      ),
+                      label: media.uploading.voice ? "上传中" : "上传",
+                      disabled: media.uploading.voice,
                       onClick: () => media.pickFile("audio", "voice"),
                     },
                     {

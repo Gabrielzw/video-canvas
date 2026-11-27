@@ -8,10 +8,15 @@ import { takeCharacterFile } from "@/utils/characters/node-character";
 /** 角色卡一次选 / 传素材的用途：主图、补充图用图片，音色用音频 */
 export type CharacterMediaKind = "image" | "audio";
 
+/** 素材写到角色卡的哪一处 */
+type CharacterMediaPurpose = "main" | "extra" | "voice";
+
 /** 素材库选择框此刻要选什么；null 是关着 */
 export type LibraryRequest = {
+  /** 要选的素材种类 */
   kind: CharacterMediaKind;
-  purpose: "main" | "extra" | "voice";
+  /** 要写入的角色卡部位 */
+  purpose: CharacterMediaPurpose;
 } | null;
 
 /**
@@ -31,9 +36,9 @@ const ACCEPT: Record<CharacterMediaKind, string> = {
  * @param onAsset 拿到素材后的处理：写进节点
  */
 export function useCharacterMedia(
-  onAsset: (asset: AssetDto, purpose: "main" | "extra" | "voice") => void,
+  onAsset: (asset: AssetDto, purpose: CharacterMediaPurpose) => void,
 ) {
-  const [uploading, setUploading] = useState<"main" | "extra" | "voice" | null>(null);
+  const [uploading, setUploading] = useState({ main: false, extra: false, voice: false });
   const [library, setLibrary] = useState<LibraryRequest>(null);
   const latest = useRef(onAsset);
   useEffect(() => {
@@ -42,19 +47,19 @@ export function useCharacterMedia(
 
   /** 选完文件：校验、上传、交出素材 */
   const upload = useCallback(
-    async (file: File, kind: CharacterMediaKind, purpose: "main" | "extra" | "voice") => {
+    async (file: File, kind: CharacterMediaKind, purpose: CharacterMediaPurpose) => {
       const check = takeCharacterFile(file, kind);
       if (!check.ok) {
         toast.error(check.reason);
         return;
       }
-      setUploading(purpose);
+      setUploading((current) => ({ ...current, [purpose]: true }));
       try {
         latest.current(await uploadAsset(file), purpose);
       } catch {
         // 失败提示由请求层统一弹出；这里只需要结束上传中的状态
       } finally {
-        setUploading(null);
+        setUploading((current) => ({ ...current, [purpose]: false }));
       }
     },
     [],
@@ -65,7 +70,7 @@ export function useCharacterMedia(
    * 选完文件再校验种类和大小后上传。
    */
   const pickFile = useCallback(
-    (kind: CharacterMediaKind, purpose: "main" | "extra" | "voice") => {
+    (kind: CharacterMediaKind, purpose: CharacterMediaPurpose) => {
       const input = document.createElement("input");
       input.type = "file";
       input.accept = ACCEPT[kind];
@@ -79,8 +84,7 @@ export function useCharacterMedia(
   );
 
   const openLibrary = useCallback(
-    (kind: CharacterMediaKind, purpose: "main" | "extra" | "voice") =>
-      setLibrary({ kind, purpose }),
+    (kind: CharacterMediaKind, purpose: CharacterMediaPurpose) => setLibrary({ kind, purpose }),
     [],
   );
   const closeLibrary = useCallback(() => setLibrary(null), []);

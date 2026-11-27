@@ -97,7 +97,7 @@ const (
 
 func TestDoubaovideoPrecheckAndMeta(t *testing.T) {
 	env := newDoubaovideoEnv(t)
-	if env.meta.Key != "doubao-video" || env.meta.Version != "1.2.2" || env.meta.Auth.Type != pluginmeta.AuthBearer {
+	if env.meta.Key != "doubao-video" || env.meta.Version != "1.2.3" || env.meta.Auth.Type != pluginmeta.AuthBearer {
 		t.Fatalf("meta 不符合预期：%+v", env.meta)
 	}
 	if ep, ok := env.meta.Endpoint("video"); !ok || ep.Mode != pluginmeta.ModeAsync {
@@ -167,6 +167,28 @@ func TestDoubaovideoVideoSubmitBaseURLIncludesAPIV3(t *testing.T) {
 	}
 	if got := up.last(); got.Method != "POST" || got.Path != "/api/v3/contents/generations/tasks" {
 		t.Fatalf("base_url 已包含 /api/v3 时不应重复拼接：%+v", got)
+	}
+}
+
+func TestDoubaovideoVideoSubmitNormalizesResolution(t *testing.T) {
+	srv, up := doubaovideoServer(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"cgt-test"}`))
+	})
+	env := newDoubaovideoEnv(t)
+	snap := env.snapshot(srv.URL, "video", doubaovideoModel)
+	// 短剧模型可用大写 P 配置分辨率和价格，方舟请求仍使用小写。
+	snap.Model.Capabilities.Params = modelcfg.ParamSet{{Name: "resolution", ParamField: modelcfg.ParamField{
+		Type: modelcfg.ParamEnum, Label: "清晰度", Open: true, Options: []any{"720P"}, Default: "720P",
+	}}}
+	_, err := env.exec.Submit(context.Background(), snap, provider.SubmitInput{
+		Task:  provider.TaskRef{ID: 1, UserID: 9},
+		Input: map[string]any{"prompt": "测试", "op": "omni", "images": []uint64{1}, "resolution": "720P"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := up.last().Body["resolution"]; got != "720p" {
+		t.Fatalf("方舟分辨率 = %v，期望 720p", got)
 	}
 }
 

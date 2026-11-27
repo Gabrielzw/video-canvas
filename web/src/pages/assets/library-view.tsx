@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useDropzone, type FileRejection } from "react-dropzone";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useDropzone, type DropzoneRootProps } from "react-dropzone";
 import { ChevronRight, Upload } from "lucide-react";
 import { toast } from "sonner";
 
@@ -41,13 +41,54 @@ import type { AssetDto } from "@/api/asset/type";
 /** 改资产库用到的接口 */
 const LIBRARY_API: LibraryApi = { addToLibrary, moveLibraryItem, removeLibraryItem };
 
-/** 文件选择与拖入只收这三类，和后端的素材白名单大类一致；具体格式、大小由后端裁决 */
+/** 上传入口只收这三类，和后端的素材白名单大类一致；具体格式、大小由后端裁决 */
 const ACCEPT = { "image/*": [], "video/*": [], "audio/*": [] };
+
+/** 输入框和弹层保留自己的粘贴行为。 */
+function ownsPaste(target: EventTarget | null) {
+  if (!(target instanceof Element)) return false;
+  return (
+    (target instanceof HTMLElement && target.isContentEditable) ||
+    target.closest("input, textarea, select, [role=dialog], [role=alertdialog], [role=menu]") !==
+      null
+  );
+}
+
+/** 文件选择、拖放和页面粘贴共用 dropzone 的文件读取与校验。 */
+function useLibraryDropzone(
+  folder: string | null,
+  enqueue: (files: File[], folderId: string | null) => void,
+) {
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    noClick: true,
+    noKeyboard: true,
+    multiple: true,
+    accept: ACCEPT,
+    onDrop(accepted, [firstRejection]) {
+      if (firstRejection) toast.error(`不支持的文件类型：${firstRejection.file.name}`);
+      if (accepted.length > 0) enqueue(accepted, folder);
+    },
+  });
+  const { onPaste: uploadPaste, ...rootProps } = getRootProps<
+    DropzoneRootProps & {
+      /** Dropzone 的粘贴处理也接受原生事件，页面焦点在 body 时也能调用。 */
+      onPaste: (event: ClipboardEvent) => void;
+    }
+  >();
+  const onPaste = useEffectEvent((event: ClipboardEvent) => {
+    if (!event.defaultPrevented && !ownsPaste(event.target)) uploadPaste(event);
+  });
+  useEffect(() => {
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+  return { rootProps, getInputProps, isDragActive, openFilePicker: open };
+}
 
 /**
  * 资产页「个人资产库」：用户自己整理的素材，只有一层文件夹。
  * 根目录显示文件夹卡片和未归档素材；点文件夹进入（地址栏的 folder 参数），面包屑回到根目录。
- * 搜索跨文件夹平铺、隐藏文件夹卡片。「＋ 新建」可新建文件夹、上传资产（也支持拖入文件）。
+ * 搜索跨文件夹平铺、隐藏文件夹卡片。「＋ 新建」可新建文件夹、上传资产，也支持拖入和粘贴文件。
  * 上传逐个走 uploadAsset，传完登记到当前文件夹，卡片显示进度，可取消、失败可重试。
  * 路径、搜索和「新建」在一条半透明工具条里；文件夹单独一排，素材按真实画幅排成瀑布流。
  * @param folder 当前文件夹 ID，null 是根目录（来自地址栏）
@@ -96,22 +137,10 @@ export function LibraryView({
     if (task.folderId === folder && !searching) list.update((prev) => [item, ...prev]);
   });
 
-  const onDrop = (accepted: File[], rejected: FileRejection[]) => {
-    if (rejected.length > 0) toast.error(`不支持的文件类型：${rejected[0]?.file.name}`);
-    if (accepted.length > 0) uploads.add(accepted, folder);
-  };
-  const {
-    getRootProps,
-    getInputProps,
-    isDragActive,
-    open: openFilePicker,
-  } = useDropzone({
-    noClick: true,
-    noKeyboard: true,
-    multiple: true,
-    accept: ACCEPT,
-    onDrop,
-  });
+  const { rootProps, getInputProps, isDragActive, openFilePicker } = useLibraryDropzone(
+    folder,
+    uploads.add,
+  );
 
   const entries = useMemo<AssetPreviewEntry[]>(
     () =>
@@ -172,7 +201,7 @@ export function LibraryView({
     folderList.length === 0;
 
   return (
-    <div {...getRootProps()} className="relative min-h-[60vh] outline-none">
+    <div {...rootProps} className="relative min-h-[60vh] flex-1 pb-24 outline-none">
       <input {...getInputProps()} aria-label="选择要上传的文件" />
 
       <AssetsToolbar className="mt-6 mb-7">
@@ -290,13 +319,13 @@ export function LibraryView({
       <div
         aria-hidden
         className={cn(
-          "bg-background/70 ring-ring pointer-events-none absolute -inset-2 z-20 grid place-items-center rounded-2xl ring-2 ring-dashed transition-opacity duration-150 motion-reduce:transition-none",
+          "bg-background/70 ring-ring pointer-events-none absolute -inset-x-2 inset-y-0 z-20 grid place-items-center rounded-2xl ring-2 ring-inset ring-dashed transition-opacity duration-150 motion-reduce:transition-none",
           isDragActive ? "opacity-100" : "opacity-0",
         )}
       >
         <span className="bg-chrome ring-chrome-border flex items-center gap-2 rounded-full px-4 py-2 text-sm ring-1">
           <Upload className="size-4" />
-          松开上传到{currentFolder ? `「${currentFolder.name}」` : "根目录"}
+          松开上传到{folder ? `「${currentFolder?.name ?? "当前文件夹"}」` : "根目录"}
         </span>
       </div>
 

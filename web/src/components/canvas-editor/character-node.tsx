@@ -244,7 +244,7 @@ function CharacterNodeBody({
 
   const showTask = SHOWS_TASK_BODY.has(vm.view.phase);
   // 主图在传：节点上自己点的，或者从短剧资产列表 / 拖放传进来的（只记在节点的 uploadProgress 上）
-  const mainUploading = media.uploading === "main" || data.uploadProgress !== undefined;
+  const mainUploading = media.uploading.main || data.uploadProgress !== undefined;
   const extraFull = character.extras.length >= MAX_EXTRAS;
 
   return (
@@ -340,7 +340,7 @@ function CharacterNodeBody({
               type="button"
               title={`添加补充图（${character.extras.length}/${MAX_EXTRAS}）`}
               aria-label="添加补充图"
-              disabled={media.uploading === "extra"}
+              disabled={media.uploading.extra}
               onClick={() => media.openLibrary("image", "extra")}
               className="bg-muted text-muted-foreground hover:bg-accent focus-visible:ring-ring/60 grid size-9 shrink-0 place-items-center rounded-[10px] outline-none focus-visible:ring-2 disabled:opacity-50 [&_svg]:size-4"
             >
