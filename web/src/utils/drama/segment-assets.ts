@@ -20,6 +20,8 @@ export type RefAsset = {
   id: string;
   type: DramaAssetType;
   name: string;
+  /** 拆解时存下的别名，用于粘贴匹配 */
+  aliases?: readonly string[];
   /** 造型 / 变体名，可空串 */
   look: string;
   /** 节点标题，chip 上显示它（如「林川 · 童年」） */
@@ -45,6 +47,14 @@ export type RefAsset = {
 
 const DRAMA_TYPES = new Set<string>(["character", "scene", "prop", "audio"]);
 
+function assetAliases(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.flatMap((alias: unknown) =>
+        typeof alias === "string" && alias.trim() ? [alias.trim()] : [],
+      )
+    : [];
+}
+
 /** 节点对应的片场资产类型：拆解出来的三类看 drama.type，音频节点按节点种类；其余返回 null */
 export function dramaAssetTypeOf(
   data: Pick<CanvasNodeData, "drama" | "kind">,
@@ -69,6 +79,7 @@ export function assetsFromGraph(nodes: CanvasGraphDto["nodes"] | null | undefine
       id: node.id,
       type,
       name,
+      aliases: assetAliases(data.drama?.aliases),
       look,
       label: data.label?.trim() || (look ? `${name} · ${look}` : name),
       // 没有 drama 元数据的音频节点算未分类，和资产页一致

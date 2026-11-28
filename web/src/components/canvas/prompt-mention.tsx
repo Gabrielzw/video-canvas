@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils";
 import { characterDisplayName } from "@/utils/characters/node-character";
 import type { CanvasNode, CanvasNodeData, NodeKind, NodeMediaType } from "@/types";
 import { planPreset, type PresetPick, type PresetPlan } from "@/utils/canvas/preset-rules";
+import { promptPasteHandler } from "@/utils/canvas/prompt-clipboard";
 import {
   MENTION_NODE,
   PRESET_NODE,
@@ -262,6 +263,7 @@ function ChipBody({ node, live }: { node: NodeViewProps["node"]; live: ChipLive 
 
 /** 预设 chip 的图标：风格、运镜、模板各一个 */
 const PRESET_ICON = { style: Box, motion: Camera, tpl: Shapes } as const;
+const PRESET_CLIPBOARD_PATTERN = /^(style|motion|tpl)\/([\w-]+)$/;
 
 /**
  * 提示词里的预设 chip（设计稿 6.13）：紫色图标 + 名称，和素材 chip 同尺寸。
@@ -495,7 +497,21 @@ function promptExtensions(
       label: { default: "" },
     }),
     renderText: ({ node }) => String(node.attrs.label ?? ""),
-    renderHTML: ({ node }) => ["span", { "data-preset": `${node.attrs.kind}/${node.attrs.id}` }],
+    parseHTML: () => [
+      {
+        tag: "span[data-preset]",
+        getAttrs: (element) => {
+          const match = PRESET_CLIPBOARD_PATTERN.exec(element.getAttribute("data-preset") ?? "");
+          return match
+            ? { kind: match[1], id: match[2], label: element.getAttribute("data-label") ?? "" }
+            : false;
+        },
+      },
+    ],
+    renderHTML: ({ node }) => [
+      "span",
+      { "data-preset": `${node.attrs.kind}/${node.attrs.id}`, "data-label": node.attrs.label },
+    ],
     addNodeView: () => ReactNodeViewRenderer(PresetChip, { as: "span" }),
   });
   return [
@@ -559,6 +575,7 @@ export function PromptEditor({
   mention,
   className,
   acceptDrop,
+  resolvePastedText,
 }: {
   ref?: Ref<PromptEditorHandle>;
   value: string;
@@ -580,6 +597,8 @@ export function PromptEditor({
    * 不给就不接收拖放
    */
   acceptDrop?: (data: DataTransfer) => { id: string; label: string } | null;
+  /** 只处理粘贴的文字，可返回提示词引用 token；未提供时使用编辑器默认粘贴 */
+  resolvePastedText?: (text: string) => string;
 }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [active, setActive] = useState(0);
@@ -627,6 +646,7 @@ export function PromptEditor({
           className,
         ),
       },
+      handlePaste: resolvePastedText && promptPasteHandler(resolvePastedText),
       // 把素材拖到提示词里：在落点插入 chip（和 @ 选中的是同一种节点）
       handleDrop: (view, event) => {
         const hit = event.dataTransfer && acceptDrop?.(event.dataTransfer);
@@ -673,7 +693,7 @@ export function PromptEditor({
         return true;
       },
     }),
-    [acceptDrop, className, current, entries, large, menu, onSubmit, pick],
+    [acceptDrop, className, current, entries, large, menu, onSubmit, pick, resolvePastedText],
   );
 
   const editor = useEditor({

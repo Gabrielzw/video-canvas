@@ -119,8 +119,8 @@ export const MENTION_NODE = "mention";
 /** 编辑器里预设 chip 的类型名 */
 export const PRESET_NODE = "preset";
 
-/** 一行文字转成段落内容：文字节点 + 引用节点 + 预设节点 */
-function lineToInline(line: string): JSONContent[] {
+/** 提示词转成行内内容：文字节点 + 引用节点 + 预设节点 */
+export function promptToInline(line: string): JSONContent[] {
   return parsePrompt(line).map((seg) => {
     if (seg.type === "text") return { type: "text", text: seg.text };
     if (seg.type === "preset")
@@ -134,7 +134,7 @@ export function promptToDoc(prompt: string): JSONContent {
   return {
     type: "doc",
     content: prompt.split("\n").map((line) => {
-      const content = lineToInline(line);
+      const content = promptToInline(line);
       return content.length > 0 ? { type: "paragraph", content } : { type: "paragraph" };
     }),
   };

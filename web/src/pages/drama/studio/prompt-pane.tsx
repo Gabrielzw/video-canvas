@@ -17,6 +17,7 @@ import { SPRING } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { formatLabel } from "@/utils/drama/adaptation";
 import { Autosaver } from "@/utils/drama/autosave";
+import { createPastedRefMatcher } from "@/utils/drama/prompt-paste";
 import { splitByEpisode, type RefAsset } from "@/utils/drama/segment-assets";
 
 import { ASSET_DRAG_TYPE } from "./library";
@@ -303,6 +304,7 @@ function AutosavedPrompt({
   }, [saver]);
 
   const assetsById = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets]);
+  const resolvePastedText = useMemo(() => createPastedRefMatcher(assets, no), [assets, no]);
   const toSource = useCallback(
     (asset: RefAsset): RefSource => ({
       id: asset.id,
@@ -382,6 +384,7 @@ function AutosavedPrompt({
           onSubmit={() => void actions.generate(segment)}
           mention={mention}
           acceptDrop={readDroppedAsset}
+          resolvePastedText={resolvePastedText}
           className="max-h-none min-h-36 flex-1 text-[13.5px] leading-[2.05]"
         />
       </PromptChipResolverProvider>
